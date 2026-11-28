@@ -6,7 +6,7 @@
 [![license](https://img.shields.io/badge/license-MIT-a3a3a3)](LICENSE)
 [![base](https://img.shields.io/badge/base-1.1.71--rc2.1-6b7280)](https://github.com/evan545295555-hash/Evans-repo)
 
-[中文](#中文) · [English](#english) · [变更日志](docs/CHANGELOG.md) · [适配说明](docs/COMPAT-0.2.2.md) · [1.2.19 发行说明](docs/releases/RELEASE-NOTES-1.2.19.md) · [1.2.18](docs/releases/RELEASE-NOTES-1.2.18.md) · [1.2.15](docs/releases/RELEASE-NOTES-1.2.15.md) · [1.2.14](docs/releases/RELEASE-NOTES-1.2.14.md) · [1.2.13](docs/releases/RELEASE-NOTES-1.2.13.md) · [1.2.12](docs/releases/RELEASE-NOTES-1.2.12.md) · [1.2.11](docs/releases/RELEASE-NOTES-1.2.11.md) · [1.2.10](docs/releases/RELEASE-NOTES-1.2.10.md) · [1.2.9](docs/releases/RELEASE-NOTES-1.2.9.md) · [1.2.8](docs/releases/RELEASE-NOTES-1.2.8.md) · [1.2.7](docs/releases/RELEASE-NOTES-1.2.7.md)
+[中文](#中文) · [English](#english) · [变更日志](docs/CHANGELOG.md) · [适配说明](docs/COMPAT-0.2.2.md) · [1.2.19 发行说明](docs/releases/RELEASE-NOTES-1.2.19.md)
 
 > **更新源**：`Luckinchan7/dsh-purge-022`，仓库与 Release 均已上线可用。
 > 原 `devin667` 账号被 GitHub 停用（仓库与 Release 全部对外 404），项目已整体迁到新账号，
