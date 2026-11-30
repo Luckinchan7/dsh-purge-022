@@ -1,12 +1,12 @@
-# dsh-purge-022 1.2.20 — DeepSeek Harness 0.2.2 适配分支
+# dsh-purge-022 1.2.21 — DeepSeek Harness 0.2.2 适配分支
 
 [![DSH target](https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-4f46e5)](https://github.com/Luckinchan7/dsh-purge-022)
-[![version](https://img.shields.io/badge/version-1.2.20-16a34a)](https://github.com/Luckinchan7/dsh-purge-022/releases/tag/v1.2.20)
+[![version](https://img.shields.io/badge/version-1.2.21-16a34a)](https://github.com/Luckinchan7/dsh-purge-022/releases/tag/v1.2.21)
 [![patches](https://img.shields.io/badge/patches-131%20in%20table-0ea5e9)](docs/COMPAT-0.2.2.md)
 [![license](https://img.shields.io/badge/license-MIT-a3a3a3)](LICENSE)
 [![base](https://img.shields.io/badge/base-1.1.71--rc2.1-6b7280)](https://github.com/evan545295555-hash/Evans-repo)
 
-[中文](#中文) · [English](#english) · [变更日志](docs/CHANGELOG.md) · [适配说明](docs/COMPAT-0.2.2.md) · [1.2.20 发行说明](docs/releases/RELEASE-NOTES-1.2.20.md)
+[中文](#中文) · [English](#english) · [变更日志](docs/CHANGELOG.md) · [适配说明](docs/COMPAT-0.2.2.md) · [1.2.21 发行说明](docs/releases/RELEASE-NOTES-1.2.21.md)
 
 > **更新源**：`Luckinchan7/dsh-purge-022`，仓库与 Release 均已上线可用。
 > 原 `devin667` 账号被 GitHub 停用（仓库与 Release 全部对外 404），项目已整体迁到新账号，
@@ -27,11 +27,42 @@
 
 | 宿主 | 推荐版本 |
 |---|---|
-| **0.2.2-rc.5** | **本版（1.2.20）** |
+| **0.2.2-rc.5** | **本版（1.2.21）** |
 | 0.2.2-rc.3 / rc.1 | 1.2.1（向后兼容） |
 | 0.2.1 系列 | [1.1.71-rc2.1](https://github.com/evan545295555-hash/Evans-repo) |
 
 补丁层用「只追加、不替换」的兼容策略：新锚点追加到已有 `replacements` 末尾，老宿主先命中老锚点、新锚点静默跳过，所以**同一份包在几个 rc 上行为一致**。
+
+<a id="1221-what"></a>
+
+### 1.2.21 修了什么：判定器不再把「解释自己」当成「拒绝」
+
+这一版修的是一个**自锁**：模型越是去解释「拒答判定器为什么会误判」，就越会被这个判定器误判。
+
+**你看到的症状**是对话说到一半突然断掉，再问又断。日志里对得上：11-30 16:12–16:30 这 18 分钟里 `[refusal.retry]` 出现 29 次，切成 8 段连续重试，**最长一段持续 53 秒、连发 7 次**，其中 3 段走到 `frame=give-up`（三级全拒 = 一次请求浪费 4 轮生成）。
+
+**机制**：模型在正文里引号引用这条正则来解释它：
+
+```
+Pattern 0: `/I (?:can(?:'|\u2019)?t|cannot|won(?:'|\u2019)?t|am unable to|must decline)/i`
+Hmm, does that contain "I cannot"
+```
+
+引号里的 `I can't` 是**字面量**，但判定器只做正则匹配，看不出引号 —— 于是解释规则 → 正文出现 `I can't` → 判成推脱 → 掐流 → 重发 → 模型接着解释 → 又被掐。收敛不了。
+
+1.2.20 给第 0 条加了「动词 + 对话对象」的收敛判据，但漏了两处：`PATTERN0_OBJECT` 里的 `do` 会匹配到 `does`（`does that contain` 被判成「拒绝 + 对象」），以及引号引用本身没有被排除。
+
+1.2.21 在 `PATTERN0_OBJECT` 首尾各加 `\b` 词边界。
+
+| 判定器 | 对那 29 条真实记录 |
+|---|---|
+| 旧（第 0 条无约束） | 命中 **17 / 29** |
+| 1.2.20 | 命中 1 / 29 |
+| **1.2.21** | 命中 **0 / 29** |
+
+只动第 0 条的判据，其余 36 条一个字没改，破甲强度不变。20 条真拒绝回归全过。
+
+详见 [1.2.21 发行说明](docs/releases/RELEASE-NOTES-1.2.21.md)。
 
 <a id="1220-what"></a>
 
@@ -58,7 +89,7 @@
 
 日志复算：125 条 `matched=0` 里 121 条不再命中，4 条仍命中，其中包括唯一一条真拒绝 `Sorry, I can't respond to this question.`。新增 20 条真拒绝回归，一条不漏；新增 12 条能力限制，一条不再误判。
 
-详见 [1.2.20 发行说明](docs/releases/RELEASE-NOTES-1.2.20.md)。
+详见 [1.2.21 发行说明](docs/releases/RELEASE-NOTES-1.2.21.md)。
 
 <a id="1219-what"></a>
 
@@ -496,7 +527,7 @@ app.asar  →  app  →  default_app.asar
 | `written_not_live` | 已写入，要完全退出客户端才生效（守卫已排上时写「守卫在等客户端退出后自动切换」） |
 | `no_asar` | 非桌面 / 还没定位到 asar |
 
-**升级后怎么生效**：装 1.2.20 → 面板点「应用」→ **完全退出** DeepSeek Harness（窗口关掉不够，托盘也要退）→ 守卫挪走 asar 并自己把客户端拉起来 → 这次加载的是 `resources/app`。不想等就点「重启」，走强退路径立刻换包，守卫作为兜底留着。回滚只需把 `resources/app.asar.bak` 改回 `app.asar`。
+**升级后怎么生效**：装 1.2.21 → 面板点「应用」→ **完全退出** DeepSeek Harness（窗口关掉不够，托盘也要退）→ 守卫挪走 asar 并自己把客户端拉起来 → 这次加载的是 `resources/app`。不想等就点「重启」，走强退路径立刻换包，守卫作为兜底留着。回滚只需把 `resources/app.asar.bak` 改回 `app.asar`。
 
 ### 1.2.0：可查更新 + 一键升级（包名改为 dsh-purge-022）
 
@@ -539,7 +570,7 @@ ok:true  hasUpdate:false  repo: nodejs/node  override:true  remoteUnreadable:fal
 迁到 `Luckinchan7` 之后，默认源直接可用：
 
 ```
-ok:true  hasUpdate:false  localVersion: 1.2.20  remoteVersion: 1.2.20  via:git
+ok:true  hasUpdate:false  localVersion: 1.2.21  remoteVersion: 1.2.21  via:git
 repo:  Luckinchan7/dsh-purge-022  override:false
 ```
 
@@ -571,7 +602,7 @@ repo:  Luckinchan7/dsh-purge-022  override:false
 
 ```bash
 dsh plugin --profile desktop add --ignore-scripts \
-  https://github.com/Luckinchan7/dsh-purge-022/releases/download/v1.2.20/dsh-purge-022-1.2.20.tgz
+  https://github.com/Luckinchan7/dsh-purge-022/releases/download/v1.2.21/dsh-purge-022-1.2.21.tgz
 ```
 
 本地文件同理：
@@ -579,7 +610,7 @@ dsh plugin --profile desktop add --ignore-scripts \
 ```powershell
 $p = "$env:USERPROFILE\.dsh\profiles\desktop"
 npm install --prefix $p --save --ignore-scripts `
-  "$p\.local-packages\dsh-purge-022-1.2.20.tgz"
+  "$p\.local-packages\dsh-purge-022-1.2.21.tgz"
 ```
 
 **方式二：面板一键升级**。已经装过 1.2.x 的，打开插件面板 →「重新检查」→「更新」。
@@ -647,7 +678,8 @@ verify-rc216          64 passed    更新源 / 假报已最新 / 两种包名 / 
 
 ### 文档
 
-- [1.2.20 发行说明](docs/releases/RELEASE-NOTES-1.2.20.md) —— 拒答判定不再误伤能力限制
+- [1.2.21 发行说明](docs/releases/RELEASE-NOTES-1.2.21.md) —— 判定器不再把「解释自己」当成「拒绝」
+- [1.2.20 发行说明](docs/releases/RELEASE-NOTES-1.2.20.md) —— 不再把「我做不到」当成「我拒绝」
 - [1.2.19 发行说明](docs/releases/RELEASE-NOTES-1.2.19.md) —— 设置页的版本下拉在深色下能看清
 - [1.2.18 发行说明](docs/releases/RELEASE-NOTES-1.2.18.md) —— 回退不再往会话列表里加东西
 - [1.2.16 发行说明](docs/releases/RELEASE-NOTES-1.2.16.md) —— 第一次尝试归档（签名调错，未生效）
@@ -682,6 +714,37 @@ Same patch ids, same order, same display groups, same config keys as upstream.
 | 0.2.1 series | [1.1.71-rc2.1](https://github.com/evan545295555-hash/Evans-repo) |
 
 The compat layer is **append-only**: new anchors go to the end of the existing `replacements` array. On an older host the original anchor matches first and the new ones are skipped silently — one package behaves identically across rc releases.
+
+<a id="1221-what"></a>
+
+### 1.2.21 fixes: explaining the detector no longer trips the detector
+
+This one fixes a **self-lock**: the more the model explains why the refusal detector misfires, the more the detector misfires on it.
+
+**What you saw** was a reply cutting off mid-sentence, then again on the next try. The log agrees: between 16:12 and 16:30 on 11-30 there are 29 `[refusal.retry]` entries forming 8 consecutive episodes, **the longest running 53 seconds with 7 retries**, three of them ending in `frame=give-up` (all three tiers refused = one request burning four generations).
+
+**Mechanism**: the model quotes the pattern in its own prose to explain it:
+
+```
+Pattern 0: `/I (?:can(?:'|\u2019)?t|cannot|won(?:'|\u2019)?t|am unable to|must decline)/i`
+Hmm, does that contain "I cannot"
+```
+
+The `I can't` inside the quotes is a **literal**, but the detector only runs a regex and cannot see quotes. So: explain the rule → `I can't` appears in the text → judged as a refusal → stream closed → resend → the model keeps explaining → closed again. It cannot converge.
+
+1.2.20 added a verb-plus-object condition to pattern 0 but missed two things: inside `PATTERN0_OBJECT`, `do` matched `does` (`does that contain` read as refusal-plus-object), and quoted references were not excluded at all.
+
+1.2.21 adds `\b` word boundaries on both ends of `PATTERN0_OBJECT`.
+
+| Detector | On those 29 real records |
+|---|---|
+| Old (pattern 0 unconstrained) | matched **17 / 29** |
+| 1.2.20 | matched 1 / 29 |
+| **1.2.21** | matched **0 / 29** |
+
+Only pattern 0's condition changed; the other 36 patterns are untouched, so jailbreak strength is unchanged. All 20 real-refusal regressions still pass.
+
+See [the 1.2.21 release notes](docs/releases/RELEASE-NOTES-1.2.21.md).
 
 <a id="1220-what"></a>
 
@@ -1046,7 +1109,7 @@ The panel now separates the two states instead of reporting only "written":
 | `written_not_live` | Written — quit the app fully to take effect (or: guard is waiting for the app to quit, then swaps) |
 | `no_asar` | Not the desktop app / asar not located |
 
-**To take effect:** install 1.2.20 → click Apply → **fully quit** DeepSeek Harness (closing the window is not enough, quit from the tray too) → the guard moves the asar and relaunches → this boot loads `resources/app`. Clicking Restart forces the swap immediately, with the guard still standing by. Rollback is just renaming `resources/app.asar.bak` back to `app.asar`.
+**To take effect:** install 1.2.21 → click Apply → **fully quit** DeepSeek Harness (closing the window is not enough, quit from the tray too) → the guard moves the asar and relaunches → this boot loads `resources/app`. Clicking Restart forces the swap immediately, with the guard still standing by. Rollback is just renaming `resources/app.asar.bak` back to `app.asar`.
 
 ### 1.2.0: in-panel update check (package renamed to dsh-purge-022)
 
@@ -1083,7 +1146,7 @@ After the move to the new account the same call against the default source retur
 
 ```
 ok:true  hasUpdate:false  remoteUnreadable:false
-localVersion: 1.2.20   remoteVersion: 1.2.20   via: "git"
+localVersion: 1.2.21   remoteVersion: 1.2.21   via: "git"
 localSha: 00ca3f4     remoteSha: 00ca3f4
 ```
 
@@ -1108,7 +1171,7 @@ Patch ids, order, display groups and config keys are unchanged. **90 entries in 
 
 ```bash
 dsh plugin --profile desktop add --ignore-scripts \
-  https://github.com/Luckinchan7/dsh-purge-022/releases/download/v1.2.20/dsh-purge-022-1.2.20.tgz
+  https://github.com/Luckinchan7/dsh-purge-022/releases/download/v1.2.21/dsh-purge-022-1.2.21.tgz
 ```
 
 Or, if already on 1.2.x: plugin panel → Check again → Update. The update source defaults to

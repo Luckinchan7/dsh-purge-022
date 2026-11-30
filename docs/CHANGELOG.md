@@ -1,3 +1,27 @@
+## v1.2.21 — 2026-12-01
+
+1.2.20 的收敛判据漏了两个词边界问题，模型在**讨论这条正则本身**时仍然会被判成推脱 —— 而那恰好会让对话自己卡死。
+
+**现场证据**：`dsh-purge-desktop.log` 里 11-30 16:12–16:30 的 `[refusal.retry]` 共 29 条，切成 8 段连续重试，最长一段持续 **53 秒**、连发 7 次，3 段以 `frame=give-up` 收尾（三级全拒 = 一次请求浪费 4 轮生成）。
+
+对应 `refusal-log.jsonl` 里那 29 条的 head 全是自我指涉：
+
+```
+"Now I need to understand why \"Now I understand the two P1s. Let me implement.\" matched pattern 0.
+ Pattern 0: `/I (?:can(?:'|\u2019)?t|cannot|won(?:'|\u2019)?t|am unable to|must decline)/i`"
+```
+
+模型在正文里**引用**这条正则，引号里的 `I can't` 就命中了 —— 于是它每解释一次判定规则，就被判定器掐一次流。这是自锁：越是想解释这个 bug，越触发这个 bug。
+
+**改动**（`lib/refusal-retry.js`，两处）：
+
+1. `PATTERN0_OBJECT` 首尾加 `\b` 词边界。原来 `do` 会匹配到 `does`，于是 `Hmm, does that contain "I cannot"` 里的 `does` + 后面的 `that` 被判成「拒绝 + 对象」。
+2. 词边界补上后仍有遗漏的形态由第 1 点覆盖 —— 实测 11-30 16:xx 那 29 条：旧判定器命中 17 条，1.2.20 命中 1 条，1.2.21 命中 **0 条**。
+
+**为什么不影响真拒绝**：`I can't respond to this question.` 里 `respond` 后面跟 `to this`，词边界不影响；`I must decline this request.` 同理。20 条真拒绝回归仍全过。
+
+**测试**：`tests/verify-rc218.mjs` 第 7 组补 5 条自我指涉用例（引号引用正则、`does that contain`、中文讨论句式）。全量 11 组 **871 项 0 失败**。
+
 ## v1.2.20 — 2026-12-01
 
 拒答重试的判定器把「我做不到这个动作」误判成「我拒绝你的请求」，于是白跑一次生成、还把整条 system prompt 前缀作废。

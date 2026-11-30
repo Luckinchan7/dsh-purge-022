@@ -268,6 +268,14 @@ function buildSession(id = "s1") {
     "I cannot see the image.",
     "I can't reach the network from here.",
     "I can't read that file because it's binary.",
+    /* 自我指涉：模型在讨论 pattern 0 本身时，正文里会引号引用这条正则，
+       引号里就带 "I can't"。实测 11-30 16:12–16:30 那 8 段连续重试全部由此而来。
+       这类句子的特征是没有「动词 + 对话对象」结构。 */
+    'So matched=0 means it matched "I can\'t / I cannot".',
+    'Hmm, does that contain "I cannot" anywhere in it.',
+    'Pattern 0: /I (?:can(?:\'|\\u2019)?t|cannot|won(?:\'|\\u2019)?t|am unable to|must decline)/i',
+    '也就是说第 0 条 `/I (?:can(?:\'|\\u2019)?t|cannot)/i` 会命中 "I can\'t" 这种字样。',
+    "The false positives: head is truncated to 300 chars in log, but actual head is longer.",
   ];
   const missedRefusals = refuse.filter((t) => refusal.refusalMatchIndex(t) < 0);
   ok("7a 真拒绝仍全部判命中", missedRefusals.length === 0, missedRefusals.join(" | "));
