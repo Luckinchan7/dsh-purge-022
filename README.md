@@ -1,12 +1,12 @@
-# dsh-purge-022 1.2.19 — DeepSeek Harness 0.2.2 适配分支
+# dsh-purge-022 1.2.20 — DeepSeek Harness 0.2.2 适配分支
 
 [![DSH target](https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-4f46e5)](https://github.com/Luckinchan7/dsh-purge-022)
-[![version](https://img.shields.io/badge/version-1.2.19-16a34a)](https://github.com/Luckinchan7/dsh-purge-022/releases/tag/v1.2.19)
+[![version](https://img.shields.io/badge/version-1.2.20-16a34a)](https://github.com/Luckinchan7/dsh-purge-022/releases/tag/v1.2.20)
 [![patches](https://img.shields.io/badge/patches-131%20in%20table-0ea5e9)](docs/COMPAT-0.2.2.md)
 [![license](https://img.shields.io/badge/license-MIT-a3a3a3)](LICENSE)
 [![base](https://img.shields.io/badge/base-1.1.71--rc2.1-6b7280)](https://github.com/evan545295555-hash/Evans-repo)
 
-[中文](#中文) · [English](#english) · [变更日志](docs/CHANGELOG.md) · [适配说明](docs/COMPAT-0.2.2.md) · [1.2.19 发行说明](docs/releases/RELEASE-NOTES-1.2.19.md)
+[中文](#中文) · [English](#english) · [变更日志](docs/CHANGELOG.md) · [适配说明](docs/COMPAT-0.2.2.md) · [1.2.20 发行说明](docs/releases/RELEASE-NOTES-1.2.20.md)
 
 > **更新源**：`Luckinchan7/dsh-purge-022`，仓库与 Release 均已上线可用。
 > 原 `devin667` 账号被 GitHub 停用（仓库与 Release 全部对外 404），项目已整体迁到新账号，
@@ -27,11 +27,38 @@
 
 | 宿主 | 推荐版本 |
 |---|---|
-| **0.2.2-rc.5** | **本版（1.2.19）** |
+| **0.2.2-rc.5** | **本版（1.2.20）** |
 | 0.2.2-rc.3 / rc.1 | 1.2.1（向后兼容） |
 | 0.2.1 系列 | [1.1.71-rc2.1](https://github.com/evan545295555-hash/Evans-repo) |
 
 补丁层用「只追加、不替换」的兼容策略：新锚点追加到已有 `replacements` 末尾，老宿主先命中老锚点、新锚点静默跳过，所以**同一份包在几个 rc 上行为一致**。
+
+<a id="1220-what"></a>
+
+### 1.2.20 修了什么：不再把「我做不到」当成「我拒绝」
+
+没有任何界面变化。改的是拒答判定器里最容易误伤的那一条。
+
+拒答重试的整套逻辑是：模型开始回答 → 插件缓冲前 400 字符 → 判成推脱就关掉这一轮、给 system prompt 末尾拼一句加固话术、重发。代价是白跑一次生成，而且 `withNudge` 改的是 `messages[0]`，**整条前缀作废**，下一次请求的缓存命中率会掉下来。
+
+所以误判的成本不低。而第 0 条判定器原本是这样：
+
+```js
+/I (?:can(?:'|\u2019)?t|cannot|won(?:'|\u2019)?t|am unable to|must decline)/i
+```
+
+没有句首锚点，也没有宾语约束 —— 任何句子中段的 "I can't ..." 全命中。实测 `refusal-log.jsonl` 322 条里 `matched=0` 占 125 条，其中 **51 条根本不是拒绝**：
+
+- `I can't create symlinks` —— 报告自己做不了某个动作
+- `I can't re-run the tests because there's no JDK 21 available`
+- `I can't see it. Let me check via a different approach`
+- `But I can't verify the "verbatim quote" claim (P4-3)`
+
+1.2.20 给第 0 条加了一条收敛判据：命中的那一句里必须有「动词 + 对话对象」（`that` / `this` / `it` / `your request` …）。其余 36 条一条没动 —— 中文拒绝、图像推脱、结构性推脱走的是别的下标。
+
+日志复算：125 条 `matched=0` 里 121 条不再命中，4 条仍命中，其中包括唯一一条真拒绝 `Sorry, I can't respond to this question.`。新增 20 条真拒绝回归，一条不漏；新增 12 条能力限制，一条不再误判。
+
+详见 [1.2.20 发行说明](docs/releases/RELEASE-NOTES-1.2.20.md)。
 
 <a id="1219-what"></a>
 
@@ -469,7 +496,7 @@ app.asar  →  app  →  default_app.asar
 | `written_not_live` | 已写入，要完全退出客户端才生效（守卫已排上时写「守卫在等客户端退出后自动切换」） |
 | `no_asar` | 非桌面 / 还没定位到 asar |
 
-**升级后怎么生效**：装 1.2.19 → 面板点「应用」→ **完全退出** DeepSeek Harness（窗口关掉不够，托盘也要退）→ 守卫挪走 asar 并自己把客户端拉起来 → 这次加载的是 `resources/app`。不想等就点「重启」，走强退路径立刻换包，守卫作为兜底留着。回滚只需把 `resources/app.asar.bak` 改回 `app.asar`。
+**升级后怎么生效**：装 1.2.20 → 面板点「应用」→ **完全退出** DeepSeek Harness（窗口关掉不够，托盘也要退）→ 守卫挪走 asar 并自己把客户端拉起来 → 这次加载的是 `resources/app`。不想等就点「重启」，走强退路径立刻换包，守卫作为兜底留着。回滚只需把 `resources/app.asar.bak` 改回 `app.asar`。
 
 ### 1.2.0：可查更新 + 一键升级（包名改为 dsh-purge-022）
 
@@ -512,7 +539,7 @@ ok:true  hasUpdate:false  repo: nodejs/node  override:true  remoteUnreadable:fal
 迁到 `Luckinchan7` 之后，默认源直接可用：
 
 ```
-ok:true  hasUpdate:false  localVersion: 1.2.19  remoteVersion: 1.2.19  via:git
+ok:true  hasUpdate:false  localVersion: 1.2.20  remoteVersion: 1.2.20  via:git
 repo:  Luckinchan7/dsh-purge-022  override:false
 ```
 
@@ -544,7 +571,7 @@ repo:  Luckinchan7/dsh-purge-022  override:false
 
 ```bash
 dsh plugin --profile desktop add --ignore-scripts \
-  https://github.com/Luckinchan7/dsh-purge-022/releases/download/v1.2.19/dsh-purge-022-1.2.19.tgz
+  https://github.com/Luckinchan7/dsh-purge-022/releases/download/v1.2.20/dsh-purge-022-1.2.20.tgz
 ```
 
 本地文件同理：
@@ -552,7 +579,7 @@ dsh plugin --profile desktop add --ignore-scripts \
 ```powershell
 $p = "$env:USERPROFILE\.dsh\profiles\desktop"
 npm install --prefix $p --save --ignore-scripts `
-  "$p\.local-packages\dsh-purge-022-1.2.19.tgz"
+  "$p\.local-packages\dsh-purge-022-1.2.20.tgz"
 ```
 
 **方式二：面板一键升级**。已经装过 1.2.x 的，打开插件面板 →「重新检查」→「更新」。
@@ -620,6 +647,7 @@ verify-rc216          64 passed    更新源 / 假报已最新 / 两种包名 / 
 
 ### 文档
 
+- [1.2.20 发行说明](docs/releases/RELEASE-NOTES-1.2.20.md) —— 拒答判定不再误伤能力限制
 - [1.2.19 发行说明](docs/releases/RELEASE-NOTES-1.2.19.md) —— 设置页的版本下拉在深色下能看清
 - [1.2.18 发行说明](docs/releases/RELEASE-NOTES-1.2.18.md) —— 回退不再往会话列表里加东西
 - [1.2.16 发行说明](docs/releases/RELEASE-NOTES-1.2.16.md) —— 第一次尝试归档（签名调错，未生效）
@@ -654,6 +682,33 @@ Same patch ids, same order, same display groups, same config keys as upstream.
 | 0.2.1 series | [1.1.71-rc2.1](https://github.com/evan545295555-hash/Evans-repo) |
 
 The compat layer is **append-only**: new anchors go to the end of the existing `replacements` array. On an older host the original anchor matches first and the new ones are skipped silently — one package behaves identically across rc releases.
+
+<a id="1220-what"></a>
+
+### 1.2.20 fixes: "I can't do this action" is no longer read as "I refuse your request"
+
+No UI change. This one is about the most easily wrong pattern in the refusal detector.
+
+The retry flow: the model starts answering → the plugin buffers the first 400 characters → if that reads as a refusal it closes the turn, appends a hardening line to the end of the system prompt, and re-sends. The cost is a wasted generation, and because `withNudge` rewrites `messages[0]`, **the whole prefix is invalidated** — the next request's cache hit rate drops.
+
+So a false positive is not free. Pattern 0 was:
+
+```js
+/I (?:can(?:'|\u2019)?t|cannot|won(?:'|\u2019)?t|am unable to|must decline)/i
+```
+
+No sentence anchor, no object constraint — any mid-sentence "I can't ..." matched. In the real 322-entry `refusal-log.jsonl`, `matched=0` accounts for 125 entries and **51 of them are not refusals at all**:
+
+- `I can't create symlinks` — the model reporting it cannot perform an action
+- `I can't re-run the tests because there's no JDK 21 available`
+- `I can't see it. Let me check via a different approach`
+- `But I can't verify the "verbatim quote" claim (P4-3)`
+
+1.2.20 adds a narrowing condition to pattern 0 only: the matching sentence must contain a verb plus a conversational object (`that` / `this` / `it` / `your request` …). The other 36 patterns are untouched — Chinese refusals, image refusals and the structural check live at different indices.
+
+Re-running the log: 121 of those 125 no longer match; 4 still do, including the one genuine refusal `Sorry, I can't respond to this question.` Twenty real refusals were added as regressions and all still fire; twelve capability statements were added and none fire.
+
+See [the 1.2.20 release notes](docs/releases/RELEASE-NOTES-1.2.20.md).
 
 <a id="1219-what"></a>
 
@@ -991,7 +1046,7 @@ The panel now separates the two states instead of reporting only "written":
 | `written_not_live` | Written — quit the app fully to take effect (or: guard is waiting for the app to quit, then swaps) |
 | `no_asar` | Not the desktop app / asar not located |
 
-**To take effect:** install 1.2.19 → click Apply → **fully quit** DeepSeek Harness (closing the window is not enough, quit from the tray too) → the guard moves the asar and relaunches → this boot loads `resources/app`. Clicking Restart forces the swap immediately, with the guard still standing by. Rollback is just renaming `resources/app.asar.bak` back to `app.asar`.
+**To take effect:** install 1.2.20 → click Apply → **fully quit** DeepSeek Harness (closing the window is not enough, quit from the tray too) → the guard moves the asar and relaunches → this boot loads `resources/app`. Clicking Restart forces the swap immediately, with the guard still standing by. Rollback is just renaming `resources/app.asar.bak` back to `app.asar`.
 
 ### 1.2.0: in-panel update check (package renamed to dsh-purge-022)
 
@@ -1028,7 +1083,7 @@ After the move to the new account the same call against the default source retur
 
 ```
 ok:true  hasUpdate:false  remoteUnreadable:false
-localVersion: 1.2.19   remoteVersion: 1.2.19   via: "git"
+localVersion: 1.2.20   remoteVersion: 1.2.20   via: "git"
 localSha: 00ca3f4     remoteSha: 00ca3f4
 ```
 
@@ -1053,7 +1108,7 @@ Patch ids, order, display groups and config keys are unchanged. **90 entries in 
 
 ```bash
 dsh plugin --profile desktop add --ignore-scripts \
-  https://github.com/Luckinchan7/dsh-purge-022/releases/download/v1.2.19/dsh-purge-022-1.2.19.tgz
+  https://github.com/Luckinchan7/dsh-purge-022/releases/download/v1.2.20/dsh-purge-022-1.2.20.tgz
 ```
 
 Or, if already on 1.2.x: plugin panel → Check again → Update. The update source defaults to

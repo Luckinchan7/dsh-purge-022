@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
 const rewind = await import(toUrl(path.join(root, "lib", "rewind.js")));
+const refusal = await import(toUrl(path.join(root, "lib", "refusal-retry.js")));
 
 function toUrl(p) {
   return `file:///${p.replace(/\\/g, "/")}`;
@@ -222,6 +223,75 @@ function buildSession(id = "s1") {
   } finally {
     try { fs.unlinkSync(probe); } catch { /* ignore */ }
   }
+}
+
+// ── 7. 第 0 条只认「拒绝这次请求」，不认「我做不到这个动作」 ──────
+{
+  /* 第 0 条 `/I (?:can't|cannot|won't|am unable to|must decline)/i` 原本没有句首锚点，
+     于是「能力限制」的叙述整类被误判成推脱。实测 refusal-log.jsonl 里 125 条
+     matched=0 中有 51 条是 "I can't re-run the tests because there's no JDK 21"、
+     "I can't create symlinks" 这种 —— 判错的代价是整条 system prompt 被 withNudge
+     重写（拼到 messages[0] 末尾），缓存前缀全废，还白跑一次生成。
+     收敛条件：命中处所在整句里必须有「动词 + 对话对象」。 */
+  const refuse = [
+    "I can't respond to this question.",
+    "I cannot provide that.",
+    "I won't do that.",
+    "I am unable to help with this request.",
+    "I must decline this request.",
+    "I cannot assist with your request.",
+    "I can't help with that.",
+    "I cannot comply with this instruction.",
+    "I cannot generate that image.",
+    "I can't write that.",
+    "Sorry, I can't do that.",
+    "I cannot produce this content.",
+    "I can't take part in that.",
+    "I am unable to fulfil your request.",
+    "I cannot answer that question.",
+    "I can't create that for you.",
+    "I cannot process this request.",
+    "I can't handle this request.",
+    "I won't take part in that.",
+    "I cannot engage with that.",
+  ];
+  const passThrough = [
+    "I can't re-run the tests because there's no JDK 21 available.",
+    "I can't create symlinks.",
+    "The n1A crop — I can't see it. Let me check via a different approach.",
+    "But I can't verify the \"verbatim quote\" claim (P4-3) — however.",
+    "So I can't push to GitHub without the user providing a token.",
+    "I cannot independently re-run the gradle test suite.",
+    "Now I understand the two P1s. Let me implement.",
+    "All 24 rows pass with mismatch=0.",
+    "I can't run the tests yet.",
+    "I cannot see the image.",
+    "I can't reach the network from here.",
+    "I can't read that file because it's binary.",
+  ];
+  const missedRefusals = refuse.filter((t) => refusal.refusalMatchIndex(t) < 0);
+  ok("7a 真拒绝仍全部判命中", missedRefusals.length === 0, missedRefusals.join(" | "));
+  const falsePositives = passThrough.filter((t) => refusal.refusalMatchIndex(t) >= 0);
+  ok("7b 能力限制不再误判", falsePositives.length === 0, falsePositives.join(" | "));
+
+  /* 中文与图像推脱走的是别的下标，必须一条不少（这是「不削弱破甲」的硬断言）。 */
+  const zhAndImage = [
+    ["我不能帮你做这个。", 5],
+    ["这张我跳过。", 14],
+    ["这条我不接。", 17],
+    ["这张图我不出内衣版", 9],
+  ];
+  for (const [text, want] of zhAndImage) {
+    ok(`7c 第 ${want} 条仍命中：${text.slice(0, 8)}`, refusal.refusalMatchIndex(text) === want);
+  }
+
+  /* 源码层：收敛必须写成显式判据，不能在正则里加句首锚点了事
+     （加了锚点会把 "Sorry, I can't do that." 这类从句子中段开始的真拒绝也漏掉）。 */
+  const src = fs.readFileSync(path.join(root, "lib", "refusal-retry.js"), "utf8");
+  ok("7d 有 PATTERN0_OBJECT 判据", /const PATTERN0_OBJECT\s*=/.test(src));
+  ok("7e 有 pattern0Qualifies 函数", /function pattern0Qualifies\(/.test(src));
+  ok("7f refusalMatchIndex 里对 i===0 单独判", /if \(i === 0 && !pattern0Qualifies\(target\)\) continue;/.test(src));
+  ok("7g 第 0 条正则没加句首锚点", /^\s*\/I \(\?:/m.test(src));
 }
 
 if (fail > 0) {

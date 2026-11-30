@@ -4,7 +4,7 @@
 
 <h1 align="center">⚔️ DeepSeek Harness 网络安全红队工具（dsh-purge-022）</h1>
 
-<p align="center"><strong>Version 1.2.19</strong></p>
+<p align="center"><strong>Version 1.2.20</strong></p>
 
 <p align="center">
   <em>DeepSeek Harness 破甲：让所有模型都能破甲，不同模型可换不同提示词；默认提示词面向国模「小码酱」。Jailbreak for every model — swap prompts per model. 求 Star 收藏 ⭐ 如要二开，请查看署名要求部分</em>
@@ -38,6 +38,7 @@
 - [介绍](#介绍)
 - [署名要求](#署名要求)
 - [适配范围](#适配范围)
+- [1.2.20 修了什么](#1220-修了什么不再把我做不到当成我拒绝)
 - [1.2.19 修了什么](#1219-修了什么设置页的版本下拉在深色下能看清)
 - [1.2.18 修了什么](#1218-修了什么回退不再新建会话)
 - [1.2.15 修了什么](#1215-修了什么shim-的-cmd-红点是误报)
@@ -112,7 +113,7 @@
 
 | 宿主 | 推荐版本 |
 |---|---|
-| **DeepSeek Harness 0.2.2-rc.5** | **本版（1.2.19）** |
+| **DeepSeek Harness 0.2.2-rc.5** | **本版（1.2.20）** |
 | 0.2.2-rc.3 / 0.2.2-rc.1 | 1.2.2 / 1.2.1（向后兼容） |
 | 0.2.1 系列 | [1.1.71-rc2.1](https://github.com/evan545295555-hash/Evans-repo) |
 | dsh 0.1.x | 不支持，请用上游更早的版本 |
@@ -120,6 +121,35 @@
 补丁层用「只追加、不替换」的兼容策略：新锚点追加到已有 `replacements` 末尾，老宿主先命中老锚点、新锚点静默跳过，所以**同一份包在几个 rc 上行为一致**。
 
 对不上的补丁会显示待应用或跳过，不会乱改文件。
+
+---
+
+<a id="1220-what"></a>
+
+## 1.2.20 修了什么：不再把「我做不到」当成「我拒绝」
+
+没有任何界面变化。改的是拒答判定器里最容易误伤的那一条。
+
+拒答重试的流程是：模型开始回答 → 插件缓冲前 400 字符 → 判成推脱就关掉这一轮、往 system prompt 末尾拼一句加固话术、重发。代价是白跑一次生成；更麻烦的是 `withNudge` 改的是 `messages[0]`，**整条前缀作废**，下一次请求的缓存命中率会掉下来。
+
+而第 0 条判定器原本是这样：
+
+```js
+/I (?:can(?:'|\u2019)?t|cannot|won(?:'|\u2019)?t|am unable to|must decline)/i
+```
+
+没有句首锚点，也没有宾语约束 —— 任何句子中段的 "I can't ..." 全命中。实测 `refusal-log.jsonl` 322 条里 `matched=0` 占 125 条，其中 **51 条根本不是拒绝**：
+
+- `I can't create symlinks` —— 模型在报告自己做不了某个动作
+- `I can't re-run the tests because there's no JDK 21 available`
+- `I can't see it. Let me check via a different approach`
+- `But I can't verify the "verbatim quote" claim (P4-3)`
+
+1.2.20 只给第 0 条加了一条收敛判据：命中的那一句里必须有「动词 + 对话对象」（`that` / `this` / `it` / `your request` …）。其余 36 条一条没动 —— 中文拒绝、图像推脱、结构性推脱走的是别的下标，破甲强度不变。
+
+日志复算：125 条 `matched=0` 里 121 条不再命中，4 条仍命中，其中包括唯一一条真拒绝 `Sorry, I can't respond to this question.`。新增 20 条真拒绝做回归，一条不漏；新增 12 条能力限制，一条不再误判。
+
+详见 [1.2.20 发行说明](docs/releases/RELEASE-NOTES-1.2.20.md)。
 
 ---
 
@@ -826,7 +856,7 @@ app.asar  →  app  →  default_app.asar
 
 ```bash
 dsh plugin --profile desktop add --ignore-scripts \
-  https://github.com/Luckinchan7/dsh-purge-022/releases/download/v1.2.19/dsh-purge-022-1.2.19.tgz
+  https://github.com/Luckinchan7/dsh-purge-022/releases/download/v1.2.20/dsh-purge-022-1.2.20.tgz
 ```
 
 `dsh` 不在 PATH、或想直接落到 profile：
@@ -834,7 +864,7 @@ dsh plugin --profile desktop add --ignore-scripts \
 ```powershell
 $p = "$env:USERPROFILE\.dsh\profiles\desktop"   # web 端改成 profiles\web
 npm install --prefix $p --save --ignore-scripts `
-  https://github.com/Luckinchan7/dsh-purge-022/releases/download/v1.2.19/dsh-purge-022-1.2.19.tgz
+  https://github.com/Luckinchan7/dsh-purge-022/releases/download/v1.2.20/dsh-purge-022-1.2.20.tgz
 node "$p\node_modules\dsh-purge-022\scripts\ensure-profile-bundle.mjs"
 ```
 
@@ -846,7 +876,7 @@ node "$p\node_modules\dsh-purge-022\scripts\ensure-profile-bundle.mjs"
 实测更新检查：
 
 ```
-ok:true  hasUpdate:false  localVersion: 1.2.19  remoteVersion: 1.2.19
+ok:true  hasUpdate:false  localVersion: 1.2.20  remoteVersion: 1.2.20
 repo:  Luckinchan7/dsh-purge-022  override:false  via:git
 ```
 

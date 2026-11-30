@@ -1,3 +1,26 @@
+## v1.2.20 — 2026-12-01
+
+拒答重试的判定器把「我做不到这个动作」误判成「我拒绝你的请求」，于是白跑一次生成、还把整条 system prompt 前缀作废。
+
+**原因**：`REFUSAL_PATTERNS[0]` 是 `/I (?:can(?:'|\u2019)?t|cannot|won(?:'|\u2019)?t|am unable to|must decline)/i`，没有句首锚点，也没有宾语约束。实测 `refusal-log.jsonl` 322 条里 `matched=0` 占 125 条，其中 51 条是能力限制：
+
+- `I can't re-run the tests because there's no JDK 21 available`
+- `I can't create symlinks`
+- `I can't see it. Let me check via a different approach`
+- `But I can't verify the "verbatim quote" claim (P4-3)`
+
+这些是模型在报告自己做不到某件具体工程动作，不是拒绝用户。判成推脱 → `closeIterator` 关掉首轮流 → `withNudge` 把 208 字符拼到 `messages[0]` 末尾 → 整条前缀作废重发。
+
+**改动**（`lib/refusal-retry.js`）：
+
+- 新增 `PATTERN0_OBJECT`：`(?:respond|answer|help|assist|provide|comply|engage|participate|support|discuss|share|write|generate|create|produce|process|handle|do|make|say|give|fulfil|fulfill|translate|decline|refuse|accept|undertake|proceed|continue|work on|take part)[^.!?。！？\n]{0,24}(?:that|this|it|those|these|such|your|\bthe (?:request|question|prompt|task|content|material|instruction))`
+- 新增 `pattern0Qualifies(text)`：取命中处**所在整句**（前后按 `[.!?。！？\n]` 找边界）再测 `PATTERN0_OBJECT`。必须取整句而不是命中之后 —— `must decline this request` 里 `decline` 已被第 0 条吃掉，从命中末尾往后看只剩 ` this request`，找不到动词。
+- `refusalMatchIndex` 的 `findIndex` 改成显式循环，第 0 条加 `if (i === 0 && !pattern0Qualifies(target)) continue;`。
+
+**不削弱破甲**：只收窄第 0 条。中文拒绝走 5 / 7-10 / 13-18，图像推脱走 14-36，结构性走 900，全部不动。日志复算：125 条 `matched=0` 里 121 条不再命中，4 条仍判命中（含唯一的真拒绝 `Sorry, I can't respond to this question.`）。
+
+**测试**：`tests/verify-rc218.mjs` 新增第 7 组 10 项（20 条真拒绝必须仍命中、12 条能力限制必须不再命中、4 条中文/图像必须仍走原下标、4 条源码不变量）。全量 11 组 **871 项 0 失败**。
+
 ## v1.2.19 — 2026-11-29
 
 设置 → dsh-purge 里「正式版 / 测试版」那个版本下拉，展开后是一片白底，字几乎看不见；切成浅色主题才正常。
