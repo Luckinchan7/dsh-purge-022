@@ -1,3 +1,10 @@
+> ## ⚠️ 本仓库已废弃
+>
+> 项目已迁到 **<https://github.com/DevinWu66/dsh-purge-022>**。
+> 本仓库只读归档，不再更新，Release 不再维护。
+> 最新版本 1.2.23 在新仓库。
+
+---
 # dsh-purge-022 1.2.21 — DeepSeek Harness 0.2.2 适配分支
 
 [![DSH target](https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-4f46e5)](https://github.com/Luckinchan7/dsh-purge-022)
